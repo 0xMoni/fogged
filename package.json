@@ -1,0 +1,9 @@
+{
+  "name": "fogged",
+  "private": true,
+  "workspaces": ["api", "web"],
+  "scripts": {
+    "test": "npm test -w api",
+    "typecheck": "npm run typecheck -w api"
+  }
+}
