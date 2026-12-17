@@ -7,6 +7,18 @@ Parameters:
     Type: String
     Default: ""
     Description: DynamoDB Local URL for local runs; empty on AWS
+  TelegramBotToken:
+    Type: String
+    Default: ""
+    NoEcho: true
+  TelegramWebhookSecret:
+    Type: String
+    Default: ""
+    NoEcho: true
+  SesFrom:
+    Type: String
+    Default: ""
+    Description: Verified SES sender address for email reminders
 
 Conditions:
   IsLocal: !Not [!Equals [!Ref LocalDynamoEndpoint, ""]]
@@ -20,6 +32,8 @@ Globals:
     Environment:
       Variables:
         TABLE_NAME: fogged
+        TELEGRAM_BOT_TOKEN: !Ref TelegramBotToken
+        SES_FROM: !Ref SesFrom
         AWS_ENDPOINT_URL_DYNAMODB: !If [IsLocal, !Ref LocalDynamoEndpoint, !Ref AWS::NoValue]
 
 Resources:
@@ -51,8 +65,20 @@ Resources:
     Properties:
       Handler: handler.handler
       CodeUri: .
+      Environment:
+        Variables:
+          TELEGRAM_WEBHOOK_SECRET: !Ref TelegramWebhookSecret
+          REMINDER_FUNCTION_ARN: !GetAtt ReminderFunction.Arn
+          SCHEDULER_ROLE_ARN: !GetAtt SchedulerRole.Arn
       Policies:
         - DynamoDBCrudPolicy: { TableName: !Ref Table }
+        - Statement:
+            - Effect: Allow
+              Action: [scheduler:CreateSchedule, scheduler:DeleteSchedule]
+              Resource: !Sub arn:aws:scheduler:${AWS::Region}:${AWS::AccountId}:schedule/default/fogged-*
+            - Effect: Allow
+              Action: iam:PassRole
+              Resource: !GetAtt SchedulerRole.Arn
       Events:
         Any:
           Type: HttpApi
@@ -71,6 +97,45 @@ Resources:
         Sourcemap: false
         Banner:
           - js=import { createRequire } from 'module'; const require = createRequire(import.meta.url);
+
+  ReminderFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: handler.reminder
+      CodeUri: .
+      Policies:
+        - DynamoDBReadPolicy: { TableName: !Ref Table }
+        - Statement:
+            - Effect: Allow
+              Action: ses:SendEmail
+              Resource: "*"
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints: [src/handler.ts]
+        Format: esm
+        OutExtension: [.js=.mjs]
+        Target: es2022
+        Minify: true
+        Sourcemap: false
+        Banner:
+          - js=import { createRequire } from 'module'; const require = createRequire(import.meta.url);
+
+  SchedulerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal: { Service: scheduler.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: invoke-reminder
+          PolicyDocument:
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt ReminderFunction.Arn
 
 Outputs:
   ApiUrl:

@@ -4,6 +4,7 @@ import { Button, inputClass } from "../components/Field";
 import { Signboard } from "../components/Signboard";
 import { api, rupees, type Case } from "../lib";
 
+const BOT = import.meta.env.VITE_TELEGRAM_BOT as string | undefined;
 const RULES_PDF = "https://contents.irctc.co.in/en/REFUND%20RULES%20wef%2012-Nov-15.pdf";
 
 const HEADLINE: Record<Case["verdict"]["outcome"], { hindi: string; english: string } | null> = {
@@ -45,7 +46,7 @@ export function VerdictView({ c, onUpdate }: { c: Case; onUpdate: (c: Case) => v
 
   return (
     <div className="space-y-8">
-      {v.deadline && <Board ticket={c.ticket} verdict={v} />}
+      {v.deadline && <Board ticket={c.ticket} verdict={v} expected={c.situation.kind === "LATE" ? c.situation.expectedDeparture : undefined} />}
 
       <div className="space-y-3">
         {head ? (
@@ -83,6 +84,21 @@ export function VerdictView({ c, onUpdate }: { c: Case; onUpdate: (c: Case) => v
             ))}
           </ol>
         </div>
+      )}
+
+      {v.action === "FILE_TDR" && c.status === "OPEN" && BOT && (
+        <a
+          href={`https://t.me/${BOT}?start=${c.id}`}
+          target="_blank"
+          rel="noreferrer"
+          className="flex items-center justify-between gap-4 rounded-lg border-2 border-ink px-4 py-3 font-bold hover:bg-mist"
+        >
+          <span>
+            Get deadline alerts on Telegram
+            <span className="block text-sm font-normal text-ink-soft">We'll ping you 90 and 30 minutes before the train is expected to leave.</span>
+          </span>
+          <span aria-hidden className="text-2xl">✈︎</span>
+        </a>
       )}
 
       {v.action === "FILE_TDR" && (

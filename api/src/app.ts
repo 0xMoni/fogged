@@ -1,5 +1,8 @@
 import { z } from "zod";
+import { reschedule } from "./alerts.js";
+import { handleUpdate, type TelegramUpdate } from "./bot.js";
 import { parseSms } from "./extract/sms.js";
+import type { Notifier, Scheduler } from "./notify.js";
 import { evaluate } from "./rules/evaluate.js";
 import { createCaseSchema, extractSchema, updateCaseSchema } from "./schema.js";
 import { newCaseId, type Case, type CaseStore } from "./store.js";
@@ -8,6 +11,7 @@ export interface Request {
   method: string;
   path: string;
   body?: unknown;
+  headers?: Record<string, string | undefined>;
 }
 
 export interface Response {
@@ -17,13 +21,20 @@ export interface Response {
 
 export interface Deps {
   store: CaseStore;
+  notifier?: Notifier;
+  scheduler?: Scheduler;
+  telegramSecret?: string;
   now?: () => string;
 }
 
 const ok = (body: unknown, status = 200): Response => ({ status, body });
 const fail = (status: number, error: string, details?: unknown): Response => ({ status, body: { error, details } });
 
-export async function route(req: Request, { store, now = () => new Date().toISOString() }: Deps): Promise<Response> {
+const noop = { telegram: async () => {}, email: async () => {}, set: async () => {} };
+
+export async function route(req: Request, deps: Deps): Promise<Response> {
+  const { store, now = () => new Date().toISOString() } = deps;
+  const alerts = { store, now, notifier: deps.notifier ?? noop, scheduler: deps.scheduler ?? noop };
   const { method, path } = req;
   const caseId = path.match(/^\/cases\/([\w-]{6,20})$/)?.[1];
 
@@ -56,6 +67,12 @@ export async function route(req: Request, { store, now = () => new Date().toISOS
       return ok(c, 201);
     }
 
+    if (method === "POST" && path === "/telegram") {
+      if (!deps.telegramSecret || req.headers?.["x-telegram-bot-api-secret-token"] !== deps.telegramSecret) return fail(401, "bad secret");
+      await handleUpdate(req.body as TelegramUpdate, alerts);
+      return ok({ ok: true });
+    }
+
     if (caseId && method === "GET") {
       const c = await store.get(caseId);
       if (!c) return fail(404, "case not found");
@@ -76,6 +93,7 @@ export async function route(req: Request, { store, now = () => new Date().toISOS
       };
       next.verdict = evaluate(next.ticket, next.situation, at);
       await store.put(next);
+      await reschedule(next, alerts);
       return ok(next);
     }
 
