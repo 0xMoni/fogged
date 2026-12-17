@@ -10,8 +10,9 @@ function useNow(ms = 1000) {
   return now;
 }
 
-export function Board({ ticket, verdict }: { ticket: Ticket; verdict: Verdict }) {
-  const now = useNow();
+export function Board({ ticket, verdict, expected, at }: { ticket: Ticket; verdict: Verdict; expected?: string; at?: number }) {
+  const live = useNow();
+  const now = at ?? live;
   const left = verdict.deadline ? Date.parse(verdict.deadline) - now : null;
   const route = `${ticket.boardingStation}-${ticket.destinationStation}`;
 
@@ -22,7 +23,7 @@ export function Board({ ticket, verdict }: { ticket: Ticket; verdict: Verdict })
         <span>{route}</span>
       </div>
       <div className="row mt-1 flex justify-between gap-4 text-lg font-semibold sm:text-xl">
-        <span>EXP {verdict.deadline ? fmtTime(verdict.deadline) : "--:--"}</span>
+        <span>EXP {expected ? fmtTime(expected) : verdict.deadline ? fmtTime(verdict.deadline) : "--:--"}</span>
         <span>{verdict.delayMinutes != null && verdict.delayMinutes > 0 ? `LATE ${fmtDelay(verdict.delayMinutes).toUpperCase()}` : ""}</span>
       </div>
       <div className="row mt-4 text-[3.25rem] leading-none font-black tracking-tight sm:text-7xl" aria-live="off">
