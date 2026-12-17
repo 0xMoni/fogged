@@ -6,11 +6,22 @@
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "dev": "tsx watch src/dev.ts",
+    "build": "sam build",
+    "local": "DOCKER_HOST=${DOCKER_HOST:-unix://$HOME/.colima/default/docker.sock} sam local start-api --port 3001 --parameter-overrides LocalDynamoEndpoint=http://host.docker.internal:8000 --env-vars local-env.json"
   },
   "devDependencies": {
+    "@types/aws-lambda": "^8.10.165",
     "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.16",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.1192.0",
+    "@aws-sdk/lib-dynamodb": "^3.1192.0",
+    "zod": "^4.6.7"
   }
 }
